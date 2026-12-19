@@ -21,7 +21,7 @@
 #include <time.h>
 
 #ifndef NXU_MANIFEST
-#define NXU_MANIFEST "https://raw.githubusercontent.com/SEU_USUARIO/mkt-remake-switch/main/versions.ini"
+#define NXU_MANIFEST "https://raw.githubusercontent.com/Breno-F76/mkt-remake-switch/main/versions.ini"
 #endif
 #define NXU_CONFIG_DIR "sdmc:/config/mkt-remake-nx"
 #define NXU_CONFIG NXU_CONFIG_DIR "/update.ini"
