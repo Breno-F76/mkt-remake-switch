@@ -98,30 +98,28 @@ static void update_progress(double now, double total) {
 	consoleUpdate(NULL);
 }
 
-// Looks for a newer engine (once a day, see nxupdate.h) and offers to
-// update this .nro, keeping its icon and name. Returns true if the .nro
-// was replaced: the game must be started again.
-static bool check_update(const char *self) {
+// Checks versions.ini on GitHub (or update_url.txt) and offers to download & apply
+// a .zip patch (NRO + assets/scripts) or standalone .nro directly on the Switch.
+static bool check_update(const char *game_dir, const char *self_nro, bool sock_ok) {
+	if (!sock_ok) return false;
 	if (!nxu_config_get("auto", 1)) return false;
 	long last = nxu_config_get("last_check", 0);
-	if (last && time(NULL) - last < 24 * 3600 && time(NULL) >= last) return false;
-	if (R_FAILED(socketInitializeDefault())) return false;
+	if (last && time(NULL) - last < 6 * 3600 && time(NULL) >= last) return false;
 	curl_global_init(CURL_GLOBAL_DEFAULT);
 	static char manifest[16 * 1024];
 	NxuInfo info;
 	char cur[32];
-	bool replaced = false, fetched = nxu_fetch_manifest(manifest, sizeof manifest);
+	bool replaced = false, fetched = nxu_fetch_manifest(game_dir, manifest, sizeof manifest);
 	if (fetched) nxu_config_set_checked(1);
-	if (fetched && nxu_lookup(manifest, "ikemen", &info) && nxu_nro_version(self, cur, sizeof cur) &&
-		nxu_cmp(info.version, cur) > 0) {
+	nxu_read_installed_version(game_dir, self_nro, cur, sizeof cur);
+	if (fetched && nxu_lookup(manifest, "mkt_remake", &info) && nxu_cmp(info.version, cur) > 0) {
 		consoleInit(NULL);
 		padConfigureInput(1, HidNpadStyleSet_NpadStandard);
 		PadState pad;
 		padInitializeDefault(&pad);
-		printf("%s\n\nHay una version nueva del motor: %s (tienes %s).\n", IKEMEN_NX_VERSION_STR, info.version, cur);
-		if (info.notes[0]) printf("%s\n", info.notes);
-		printf("\nSe conservan el icono y el nombre de este juego.\n\n");
-		printf("A: actualizar ahora   B: ahora no   X: no volver a preguntar\n");
+		printf("%s\n\nNova atualizacao disponivel: %s (instalada: %s)\n", IKEMEN_NX_VERSION_STR, info.version, cur);
+		if (info.notes[0]) printf("Novidades: %s\n", info.notes);
+		printf("\nA: Atualizar agora   B: Agora nao   X: Desativar aviso\n");
 		while (appletMainLoop()) {
 			consoleUpdate(NULL);
 			padUpdate(&pad);
@@ -129,13 +127,30 @@ static bool check_update(const char *self) {
 			if (d & HidNpadButton_B) break;
 			if (d & HidNpadButton_X) { nxu_config_set_checked(0); break; }
 			if (!(d & HidNpadButton_A)) continue;
-			char tmp[FS_MAX_PATH + 16];
-			snprintf(tmp, sizeof tmp, "%s.download", self);
-			printf("\x1b[12;1HDescargando...\n");
-			bool ok = nxu_download(info.url, tmp, update_progress) && nxu_install_nro(tmp, self, true, info.version);
+			char tmp[FS_MAX_PATH + 32];
+			snprintf(tmp, sizeof tmp, "%s/update.download", game_dir);
+			printf("\x1b[12;1HBaixando atualizacao...\n");
+			consoleUpdate(NULL);
+			bool ok = nxu_download(info.url, tmp, update_progress);
+			if (ok) {
+				size_t ul = strlen(info.url);
+				bool is_zip = (ul >= 4 && !strcasecmp(info.url + ul - 4, ".zip"));
+				if (is_zip) {
+					int files = 0;
+					printf("\x1b[15;1HExtraindo arquivos...\n");
+					consoleUpdate(NULL);
+					ok = nxu_extract_zip(tmp, game_dir, &files);
+					remove(tmp);
+					if (ok) nxu_write_installed_version(game_dir, info.version);
+				} else if (self_nro) {
+					ok = nxu_install_nro(tmp, self_nro, false, info.version);
+					remove(tmp);
+					if (ok) nxu_write_installed_version(game_dir, info.version);
+				}
+			}
 			remove(tmp);
-			printf(ok ? "\x1b[16;1HListo. Pulsa + y vuelve a abrir el juego.\n" :
-				"\x1b[16;1HNo se pudo actualizar (se mantiene la version actual). Pulsa +.\n");
+			printf(ok ? "\x1b[17;1HAtualizacao concluida! Pressione + e abra o jogo novamente.\n" :
+				"\x1b[17;1HFalha ao atualizar (versao atual mantida). Pressione +.\n");
 			while (appletMainLoop()) {
 				consoleUpdate(NULL);
 				padUpdate(&pad);
@@ -147,7 +162,6 @@ static bool check_update(const char *self) {
 		consoleExit(NULL);
 	}
 	curl_global_cleanup();
-	socketExit();
 	return replaced;
 }
 
@@ -163,9 +177,14 @@ int main(int argc, char **argv) {
 		return 0;
 	}
 	char dir[FS_MAX_PATH] = "sdmc:/switch/mkt_remake";
+	const char *self_nro = (argc > 0 && argv[0] && strchr(argv[0], '/')) ? argv[0] : "sdmc:/switch/mkt_remake/mkt_remake.nro";
 	if (argc > 0 && argv[0] && strchr(argv[0], '/')) {
 		strncpy(dir, argv[0], sizeof dir - 1);
 		*strrchr(dir, '/') = 0;
+	}
+	if (check_update(dir, self_nro, sock_ok)) {
+		if (sock_ok) socketExit();
+		return 0;
 	}
 	snprintf(log_path, sizeof log_path, "%s/go_stdout.log", dir);
 	remove(log_path);

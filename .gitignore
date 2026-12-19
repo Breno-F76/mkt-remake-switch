@@ -4,6 +4,7 @@ MKT_Remake_*/
 build_switch/
 dist/
 tools/
+DEV_NOTES.md
 
 # Local caches, screenshots, logs & keys (NEVER commit prod.keys!)
 scripts/.cache/
