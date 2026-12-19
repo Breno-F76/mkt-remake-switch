@@ -1,0 +1,31 @@
+# Original PC game assets & staged Switch assets (copyrighted / multi-GB — do NOT commit to git)
+MKT_Remake_2026.12.16/
+MKT_Remake_*/
+build_switch/
+dist/
+tools/
+
+# Local caches, screenshots, logs & keys (NEVER commit prod.keys!)
+scripts/.cache/
+*.keys
+prod.keys
+title.keys
+*.nsp
+*.nsz
+*.nro
+*.elf
+*.map
+*.o
+*.a
+*.log
+boot_trace.txt
+
+# ikemen-nx generated toolchain & upstream clones (rebuilt via setup.sh + build_mkt.sh)
+ikemen-nx/
+
+# OS / Editor clutter
+.DS_Store
+Thumbs.db
+__pycache__/
+*.pyc
+.vscode/
